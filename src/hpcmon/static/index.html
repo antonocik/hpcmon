@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ORBIT — HPC Job Monitor</title>
+<meta name="theme-color" content="#07090c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2307090c'/%3E%3Ccircle cx='16' cy='16' r='4.5' fill='%235eead4'/%3E%3Cellipse cx='16' cy='16' rx='12' ry='5' fill='none' stroke='%235eead4' stroke-width='1.5' opacity='.65' transform='rotate(-24 16 16)'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32">
+          <circle cx="16" cy="16" r="4.6" fill="currentColor"/>
+          <ellipse cx="16" cy="16" rx="12.5" ry="5.2" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".65" transform="rotate(-24 16 16)"/>
+          <circle cx="27" cy="9.4" r="2" fill="currentColor"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <span class="brand-name">ORBIT</span>
+        <span class="brand-sub">HPC job monitor</span>
+      </div>
+      <span class="v-rule"></span>
+      <span class="cluster-name" id="clusterName">cluster</span>
+      <span class="badge badge-source" id="sourceBadge">SIMULATED</span>
+    </div>
+    <div class="topbar-right">
+      <div class="live" id="liveState" data-state="connecting">
+        <span class="live-dot"></span><span id="liveLabel">CONNECTING</span>
+      </div>
+      <span class="v-rule"></span>
+      <div class="clock" id="clock">--:--:--</div>
+      <button class="btn btn-ghost btn-sm" id="pauseBtn" title="Pause stream (p)">Pause</button>
+      <button class="btn btn-primary" id="newJobBtn" title="Submit a job (n)">+ New job</button>
+    </div>
+  </header>
+
+  <section class="kpis" id="kpis" aria-label="Cluster KPIs"></section>
+
+  <main class="grid">
+
+    <section class="panel panel-load">
+      <div class="panel-head">
+        <div class="panel-title">
+          <h2>Cluster load</h2>
+          <span class="panel-sub" id="loadRange">last 5 min</span>
+        </div>
+        <div class="segmented" id="loadTabs" role="tablist" aria-label="Metric">
+          <button data-metric="cpu" class="active" role="tab">CPU</button>
+          <button data-metric="mem" role="tab">Memory</button>
+          <button data-metric="gpu" role="tab">GPU</button>
+        </div>
+        <div class="chart-stats" id="chartStats"></div>
+      </div>
+      <div class="chart-wrap" id="chartWrap">
+        <svg id="loadChart" role="img" aria-label="Cluster load over time"></svg>
+        <div class="chart-tip" id="chartTip" hidden></div>
+        <div class="chart-empty" id="chartEmpty">Collecting samples…</div>
+      </div>
+      <div class="node-strip-wrap">
+        <div class="strip-label">
+          <span>Nodes</span>
+          <span class="legend-inline">
+            <i class="dot dot-gpu"></i>gpu <i class="dot dot-cpu"></i>cpu
+            <i class="dot dot-bigmem"></i>bigmem <i class="dot dot-debug"></i>debug
+          </span>
+        </div>
+        <div class="node-strip" id="nodeStrip"></div>
+      </div>
+    </section>
+
+    <section class="panel panel-gpu">
+      <div class="panel-head">
+        <div class="panel-title">
+          <h2>GPU fleet</h2>
+          <span class="panel-sub" id="gpuSummary">—</span>
+        </div>
+        <span class="badge badge-violet" id="gpuType">A100</span>
+      </div>
+      <div class="gpu-grid" id="gpuGrid"></div>
+      <div class="gpu-foot">
+        <div><span class="micro">Avg util</span><b id="gpuAvg">—</b></div>
+        <div><span class="micro">VRAM</span><b id="gpuVram">—</b></div>
+        <div><span class="micro">Hotspot</span><b id="gpuTemp">—</b></div>
+      </div>
+    </section>
+
+    <section class="panel panel-queue">
+      <div class="panel-head">
+        <div class="panel-title">
+          <h2>Job queue</h2>
+          <span class="panel-sub" id="queueSub">—</span>
+        </div>
+        <div class="filters" id="stateFilters" role="group" aria-label="Filter jobs"></div>
+        <div class="spacer"></div>
+        <label class="search">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          <input id="search" type="search" placeholder="Search job, user, id" aria-label="Search jobs" autocomplete="off" spellcheck="false">
+          <kbd>/</kbd>
+        </label>
+      </div>
+      <div class="table-wrap" id="tableWrap">
+        <table class="jobs">
+          <thead>
+            <tr>
+              <th data-sort="job_id" class="col-id">ID</th>
+              <th data-sort="name">Job</th>
+              <th data-sort="state">State</th>
+              <th class="col-res">Resources</th>
+              <th data-sort="progress" class="col-progress">Progress</th>
+              <th data-sort="elapsed_s" class="col-elapsed">Elapsed</th>
+              <th class="col-spark">Load</th>
+              <th class="col-nodes">Placement</th>
+            </tr>
+          </thead>
+          <tbody id="jobRows"></tbody>
+        </table>
+        <div class="empty" id="queueEmpty" hidden>
+          <span class="empty-glyph">◇</span>
+          <p>No jobs match the current filter.</p>
+        </div>
+      </div>
+      <div class="panel-foot" id="queueFoot"></div>
+    </section>
+
+    <section class="panel panel-events">
+      <div class="panel-head">
+        <div class="panel-title">
+          <h2>Event stream</h2>
+          <span class="panel-sub" id="eventSub">—</span>
+        </div>
+        <div class="segmented segmented-sm" id="eventFilters">
+          <button data-sev="all" class="active">All</button>
+          <button data-sev="warning">Warnings</button>
+          <button data-sev="error">Errors</button>
+        </div>
+      </div>
+      <ul class="events" id="events"></ul>
+      <div class="empty empty-sm" id="eventsEmpty" hidden><p>No events yet.</p></div>
+    </section>
+
+    <section class="panel panel-system">
+      <div class="panel-head">
+        <div class="panel-title">
+          <h2>Parsers &amp; system</h2>
+          <span class="panel-sub" id="systemSub">—</span>
+        </div>
+      </div>
+      <div class="system" id="system"></div>
+    </section>
+
+  </main>
+</div>
+
+<div class="drawer-scrim" id="scrim"></div>
+<aside class="drawer" id="drawer" aria-hidden="true" aria-label="Job details">
+  <header class="drawer-head">
+    <div class="drawer-title">
+      <div class="drawer-kicker">
+        <span id="dId">—</span><span class="dot-sep"></span><span id="dPartition">—</span>
+      </div>
+      <h2 id="dName">Job</h2>
+      <div class="drawer-sub">
+        <span id="dUser">—</span>
+        <span class="chip" id="dState">—</span>
+      </div>
+    </div>
+    <button class="icon-btn" id="drawerClose" aria-label="Close details">✕</button>
+  </header>
+  <div class="drawer-body">
+    <div class="progress-block">
+      <div class="progress-top"><span>Progress</span><b id="dProgressPct">—</b></div>
+      <div class="progress progress-lg"><i id="dProgressBar"></i></div>
+      <div class="progress-sub" id="dStep">—</div>
+    </div>
+    <div class="metric-grid" id="dMetrics"></div>
+    <section class="drawer-section">
+      <div class="section-head">
+        <h3>Parsed log</h3>
+        <span class="badge" id="dFormat">unknown</span>
+        <span class="muted" id="dParseMeta"></span>
+      </div>
+      <div class="parsed-metrics" id="dParsed"></div>
+      <div class="drawer-chart"><svg id="dChart" aria-label="Job resource history"></svg></div>
+    </section>
+    <section class="drawer-section drawer-section-grow">
+      <div class="section-head">
+        <h3>Log tail</h3>
+        <label class="follow"><input type="checkbox" id="followToggle" checked><span>Follow</span></label>
+      </div>
+      <div class="log-view" id="dLog"></div>
+    </section>
+  </div>
+  <footer class="drawer-foot">
+    <button class="btn btn-danger" id="dCancel">Cancel job</button>
+    <button class="btn btn-ghost" id="dCopy">Copy ID</button>
+  </footer>
+</aside>
+
+<div class="modal-scrim" id="modalScrim"></div>
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <header class="modal-head">
+    <div>
+      <span class="micro">Simulated scheduler</span>
+      <h2 id="modalTitle">Submit job</h2>
+    </div>
+    <button class="icon-btn" id="modalClose" aria-label="Close">✕</button>
+  </header>
+  <form id="jobForm" novalidate>
+    <label class="field field-wide">Job name<input name="name" placeholder="auto-generated" autocomplete="off"></label>
+    <div class="form-row">
+      <label class="field">Partition<select name="partition" id="partitionSelect"></select></label>
+      <label class="field">Log format<select name="fmt">
+        <option value="">auto</option><option value="lammps">LAMMPS</option>
+        <option value="gromacs">GROMACS</option><option value="vasp">VASP</option>
+        <option value="generic">generic</option>
+      </select></label>
+    </div>
+    <div class="form-row">
+      <label class="field">Nodes<input type="number" name="nodes" value="1" min="1" max="8"></label>
+      <label class="field">CPUs / node<input type="number" name="cpus_per_node" value="16" min="1" max="256"></label>
+      <label class="field">GPUs / node<input type="number" name="gpus_per_node" value="1" min="0" max="8"></label>
+    </div>
+    <div class="form-row">
+      <label class="field">Memory / node (GB)<input type="number" name="mem_gb_per_node" value="64" min="1" max="4096"></label>
+      <label class="field">Walltime (min)<input type="number" name="time_limit_min" value="10" min="1" max="1440"></label>
+    </div>
+    <p class="form-hint" id="formHint">—</p>
+    <p class="form-error" id="formError" hidden></p>
+    <footer class="modal-foot">
+      <button type="button" class="btn btn-ghost" id="modalCancel">Cancel</button>
+      <button type="submit" class="btn btn-primary" id="submitBtn">Submit job</button>
+    </footer>
+  </form>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
